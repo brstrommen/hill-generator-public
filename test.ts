@@ -1,0 +1,17 @@
+import './src/tests/utils/board.test';
+import './src/tests/utils/config.test';
+import './src/tests/utils/segment.test';
+import './src/tests/utils/hills.test';
+import './src/tests/utils/dovetail.test';
+import './src/tests/utils/formations.test';
+import './src/tests/utils/prepare.test';
+import './src/tests/utils/geometry.test';
+import './src/tests/utils/chamfer.test';
+import './src/tests/utils/socket.test';
+import './src/tests/utils/vector.test';
+import './src/tests/utils/stl.test';
+import './src/tests/utils/meshcheck.test';
+import './src/tests/utils/tokens.test';
+import './src/tests/utils/validate.test';
+import './src/tests/utils/recenter.test';
+import './src/tests/utils/earclip.test';

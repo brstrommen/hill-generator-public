@@ -1,0 +1,130 @@
+# hill-generator
+
+Turn digital hex tactic game board files (`.board`) into 3D-printable STL terrain for your stompy robot game of choice: hex hills that match
+the classic paper battlemats (33mm hexes, 22.5mm per elevation level), plus flat terrain tiles
+for ground-level features like woods and rough, with the feature name stencil-cut through each
+tile.
+
+## Quick start
+
+Run the bundled sample board end to end:
+
+```
+npm install
+```
+
+Copy `sample/test-desert.board` into `inputs/`, then:
+
+```
+npm run generate
+```
+
+STLs land in `output/test-desert/`: printable hill pieces (including a formation wide
+enough to be split into dovetailed segments), stencil-cut terrain tiles, and an exploded
+assembly preview.
+
+For your own maps:
+
+1. Drop one or more digital hex tactic game board files (`.board`) into `inputs/`.
+2. Run the generator:
+
+   ```
+   npm run generate
+   ```
+
+3. Collect your STLs from `output/<boardname>/`. Each processed board moves to `completed/`,
+   so `inputs/` only ever holds work still to do. Re-running a board (drop it in `inputs/`
+   again) regenerates its output folder from scratch.
+
+`.board` files ship with digital hex tactic game board tooling (`data/boards/`), or you can
+write your own — the format is plain text, one `hex <label> <elevation> <terrain> <theme>`
+line per hex.
+
+## What you get per board
+
+```
+output/<boardname>/
+├── with-sockets/              hills with a plug socket in each feature hex (see below)
+│   ├── <board>.stl            whole map at true heights
+│   ├── <board>.norm.stl       whole map, height-normalized (lowest level becomes ground)
+│   ├── <board>.exploded.stl   every printable piece spread apart — assembly preview
+│   ├── formations/            each contiguous hill as one unsegmented mesh (largest = A)
+│   └── split/                 the printable pieces: formations that exceed the print bed
+│                              are segmented, with dovetail joints on the cut faces
+├── solid/                     the same set of STLs with plain hex tops (no sockets)
+└── tiles/                     flat terrain tiles for ground-level feature hexes
+```
+
+**Hills.** Every hex above ground level becomes a flat-topped hex column, 22.5mm per
+elevation level, with a chamfered top rim so individual hexes stay readable. Contiguous
+raised hexes form lettered formations; any formation larger than your print bed is split
+into segments joined by drop-in dovetail connectors (male rail on one piece, female groove
+with FDM clearance on the other).
+
+**Sockets.** In the `with-sockets/` variants, hexes whose terrain marks a feature (woods,
+rough, rubble, building) get a shallow tapered recess in the top — a female socket that
+accepts swap-in terrain markers, so a woods hex can hold a removable tree stand. Print from
+`solid/` instead if you want plain hills.
+
+**Tiles.** Ground-level feature hexes become flat printable tiles with the feature name
+(LIGHT, HEAVY, ROUGH, RUBBLE, RUINS) stencil-cut through the top into the same socket recess.
+Contiguous features print as one multi-hex tile; identical arrangements are deduplicated with
+the needed count in the filename (`7x Rough.stl`); arrangements larger than the print bed are
+split just like hills.
+
+## Configuration
+
+`config.jsonc` at the repo root — JSON with comments and trailing commas allowed. Every key
+is optional (defaults apply for anything omitted) and documented inline in the file. Three
+groups:
+
+- **Printer / output** — print bed footprint, dovetail clearance, exploded view. Safe to
+  tune per printer and preference.
+- **Chamfer** — the top-edge bevel: on/off and its shape.
+- **Physical dimensions** — hex size, level height, socket/dovetail shape, and the
+  terrain keywords that earn a socket. The defaults match the classic paper battlemats and
+  mate with already-printed reference parts; changing them changes the game scale, so pieces
+  printed before and after will not fit together.
+
+The standalone `scripts/tile-configurator.js` reads the same file, so tiles always match the
+configured hill geometry.
+
+## Checking meshes
+
+```
+npm run verify -- "output/<boardname>/with-sockets/split" "output/<boardname>/tiles"
+```
+
+Audits every STL for print-bed fit, zero-area triangles, T-junctions, and genuine leaks;
+exits non-zero on any failure. Whole-map and unsegmented formation STLs may legitimately
+exceed the bed — point `verify` at `split/` and `tiles/`, which must always fit.
+
+## Code layout
+
+```
+src/scripts/generate.ts    the one-step pipeline (inputs/ → output/ + completed/)
+src/scripts/verify.ts      mesh QA CLI
+src/utils/board.ts         .board game board file parsing (CCRR labels → axial coordinates)
+src/utils/hills.ts         STL variant orchestration per map
+src/utils/hex.ts           hex prism geometry: caps, walls, chamfer, sockets, connectors
+src/utils/segment.ts       print-volume splitting + dovetail placement
+src/utils/dovetail.ts      dovetail connector geometry
+src/utils/tokens.ts        terrain-tile planning (dedup under rotation) and emission
+src/utils/meshcheck.ts     watertightness / fit auditing
+src/utils/config.ts        config.jsonc loading, validation, and defaults
+src/utils/constants/       geometry constants derived from the config (radii from widths)
+scripts/tile-configurator.js  dependency-free tile mesh core (used by tokens.ts)
+scripts/stencil-font.js       single-polygon stencil glyphs (A–Z) for tile labels
+```
+
+Development: `npm run typecheck` and `npm test` (Node's built-in test runner via ts-node;
+the harness is `test.ts` at the root — new test files must be imported there).
+
+## License
+
+Copyright (c) 2026 brstrommen.
+
+[PolyForm Noncommercial 1.0.0](LICENSE.md): free to use, modify, and share for
+noncommercial purposes — personal and hobby use, plus charities, schools, and similar
+organizations. Commercial use of the generator or its output (e.g. selling terrain
+printed from generated STLs) requires a separate license from the author.

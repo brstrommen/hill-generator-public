@@ -1,0 +1,19 @@
+{
+  "name": "hill-generator",
+  "version": "1.0.0",
+  "description": "Generate 3D-printable STL hill terrain and terrain tiles from digital hex tactic game board files (.board) for your stompy robot game of choice.",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "scripts": {
+    "generate": "ts-node src/scripts/generate.ts",
+    "verify": "node --max-old-space-size=8192 -r ts-node/register src/scripts/verify.ts",
+    "compile": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "ts-node test.ts"
+  },
+  "license": "ISC",
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.7.2"
+  }
+}

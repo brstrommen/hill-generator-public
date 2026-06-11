@@ -1,0 +1,9 @@
+node_modules/
+dist/
+tmp/
+# Working directories: boards flow inputs/ -> completed/, STLs land in output/<boardname>/
+inputs/*.board
+completed/*
+!completed/.gitkeep
+output/*
+!output/.gitkeep

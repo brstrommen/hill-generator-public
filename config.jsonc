@@ -1,0 +1,59 @@
+// Generator configuration. Every key is optional — delete a line and its default
+// (the value shown here) applies. Comments and trailing commas are allowed.
+{
+  // ---------- Printer / output ----------
+
+  // Print bed footprint (mm). Hills or tiles larger than this are split into
+  // dovetail-jointed segments that each fit the bed.
+  "printVolumeWidthMm": 250,
+  "printVolumeLengthMm": 210,
+
+  // Extra clearance (mm) added to the female dovetail groove so FDM-printed
+  // pieces slide together. Increase if joints are too tight, decrease if loose.
+  "dovetailClearanceMm": 0.3,
+
+  // Also emit <board>.exploded.stl — every piece spread apart as an assembly
+  // preview — and how far the explosion spreads them.
+  "exploded": true,
+  "explodeFactor": 1.35,
+
+  // Letter height (mm) of the stencil-cut feature text on terrain tiles. Long
+  // words shrink to fit the socket floor regardless; 0 disables the text.
+  "tileTextCapMm": 4.5,
+
+  // ---------- Chamfer ----------
+
+  // Bevel each hex's top edge, leaving visible grooves between same-level hexes:
+  // each column tapers to hexTopFlatToFlatMm wide over its top chamferHeightMm.
+  "chamfer": true,
+  "hexTopFlatToFlatMm": 31,
+  "chamferHeightMm": 2.5,
+
+  // ---------- Physical dimensions (mm) ----------
+  // Defaults match the classic paper battlemats and mate with already-printed
+  // reference parts (sockets, plugs, dovetails). Changing them changes the
+  // game scale: pieces printed before and after will not fit together.
+
+  // Hex width across the flats, and the printed height of one elevation level —
+  // a level-N hill prints exactly N * levelHeightMm tall.
+  "hexFlatToFlatMm": 33,
+  "levelHeightMm": 22.5,
+
+  // Plug socket recessed into feature hexes (woods, rough, ...): tapered from
+  // mouth to floor, this deep. Swap-in terrain markers plug into it.
+  "socketMouthFlatToFlatMm": 23.12,
+  "socketFloorFlatToFlatMm": 21.06,
+  "socketDepthMm": 2.2,
+
+  // Dovetail connector cross-section on segment cut faces: throat width at the
+  // wall, tip width at full protrusion (wider tip = locking), protrusion depth,
+  // and vertical extent from the floor.
+  "dovetailThroatMm": 9.0,
+  "dovetailTipMm": 11.5,
+  "dovetailDepthMm": 6.5,
+  "dovetailHeightMm": 9.0,
+
+  // Terrain descriptor substrings whose hexes receive a plug socket (and, at
+  // level 0, a stencil-cut tile where applicable).
+  "socketTerrainKeywords": ["woods", "light", "rough", "heavy", "rubble"]
+}
