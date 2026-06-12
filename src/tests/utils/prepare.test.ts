@@ -39,3 +39,19 @@ test('normalize with min exactly 0 just drops the zeros', () => {
     [2, 3],
   );
 });
+
+test('includeZero keeps level-0 columns (base mode) but still drops negatives', () => {
+  const result = prepareColumns(cells(-1, 0, 2), { includeZero: true });
+  assert.deepEqual(
+    result.map((c) => c.height),
+    [0, 2],
+  );
+});
+
+test('includeZero off (default) is unchanged: zeros dropped', () => {
+  const result = prepareColumns(cells(0, 2));
+  assert.deepEqual(
+    result.map((c) => c.height),
+    [2],
+  );
+});

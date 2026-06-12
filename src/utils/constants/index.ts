@@ -39,6 +39,9 @@ const DOVETAIL_DEPTH_MM = CONFIG.dovetailDepthMm;
 const DOVETAIL_HEIGHT_MM = CONFIG.dovetailHeightMm;
 const DOVETAIL_CLEARANCE_MM = CONFIG.dovetailClearanceMm;
 
+// Floor thickness padded under every hex in --base mode (--floor overrides).
+const BASE_FLOOR_HEIGHT_MM = CONFIG.baseFloorHeightMm;
+
 const SOCKET_TERRAIN_KEYWORDS = CONFIG.socketTerrainKeywords;
 
 // True when the hex's terrain descriptor marks a feature that takes a top plug socket.
@@ -65,6 +68,7 @@ export {
   SOCKET_MOUTH_SIZE_MM,
   SOCKET_FLOOR_SIZE_MM,
   SOCKET_DEPTH_MM,
+  BASE_FLOOR_HEIGHT_MM,
   SOCKET_TERRAIN_KEYWORDS,
   terrainTakesSocket,
 };

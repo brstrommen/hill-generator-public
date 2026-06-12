@@ -7,3 +7,5 @@ completed/*
 !completed/.gitkeep
 output/*
 !output/.gitkeep
+# Local mesh-QA tooling — kept out of the published repo (see verification/README.md)
+verification/

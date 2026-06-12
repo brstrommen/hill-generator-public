@@ -1,5 +1,7 @@
 import './src/tests/utils/board.test';
 import './src/tests/utils/config.test';
+import './src/tests/utils/cli.test';
+import './src/tests/utils/base.test';
 import './src/tests/utils/segment.test';
 import './src/tests/utils/hills.test';
 import './src/tests/utils/dovetail.test';

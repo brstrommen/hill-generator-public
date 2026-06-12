@@ -1,6 +1,7 @@
 // Terrain TILES — flat-ground feature tiles (light/heavy woods, rough, rubble, ruins) with the
 // feature name stencil-cut into each hex. This module PLANS deduplicated tile arrangements from
-// a cleaned map's level-0 feature hexes — contiguous islands, deduplicated under translation +
+// a cleaned map's level-0 feature hexes (below-ground ones too in base mode, where markers sit
+// in the plate's depressions) — contiguous same-level islands, deduplicated under translation +
 // the 6 hex rotations (a flat tile can be placed in any rotation), named like formations — and
 // emits them through the standalone tile-configurator core (scripts/tile-configurator.js).
 // That script is deliberately dependency-free so it stays shareable: this module is only a
@@ -15,6 +16,7 @@ interface TokenCell {
   q: number;
   r: number;
   feature: string;
+  level: number; // board level the tile sits at (always 0 in hill mode; <= 0 with sublevels)
 }
 
 interface TokenPlan {
@@ -57,6 +59,8 @@ const ckey = (q: number, r: number): string => `${q},${r}`;
 const AXIAL_NEIGHBORS: ReadonlyArray<[number, number]> = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
 
 // Canonical signature of an arrangement under translation + the 6 hex rotations.
+// Level is deliberately excluded: the printable tile is identical at any depth, so the
+// same arrangement at different levels collapses into one plan with a higher count.
 function canonical(cells: TokenCell[]): string {
   let best: string | undefined;
   let rotated = cells.map((c) => ({ ...c }));
@@ -68,7 +72,7 @@ function canonical(cells: TokenCell[]): string {
       .sort()
       .join('|');
     if (best === undefined || sig < best) best = sig;
-    rotated = rotated.map((c) => ({ q: -c.r, r: c.q + c.r, feature: c.feature })); // rotate 60°
+    rotated = rotated.map((c) => ({ ...c, q: -c.r, r: c.q + c.r })); // rotate 60°
   }
   return best!;
 }
@@ -76,12 +80,15 @@ function canonical(cells: TokenCell[]): string {
 // Plan the deduplicated token set: level-0 feature hexes → contiguous islands → dedup → names.
 // Multi-hex arrangements take formation-style letters (largest = A); single-hex tokens are named
 // by their feature ("Light Woods"); identical arrangements collapse into one plan with a count.
-function planTokens(cleaned: CleanedMap): TokenPlan[] {
+// With `includeSublevels` (base mode) feature hexes BELOW ground tile too — their markers sit in
+// the plate's depressions — and only raised hexes are excluded (those features ride on the hill
+// pieces placed on top).
+function planTokens(cleaned: CleanedMap, includeSublevels = false): TokenPlan[] {
   const cells = new Map<string, TokenCell>();
   for (const h of cleaned.hexes) {
-    if (h.level !== 0) continue;
+    if (includeSublevels ? h.level > 0 : h.level !== 0) continue;
     const feature = tokenKeyword(h.terrain);
-    if (feature) cells.set(ckey(h.q, h.r), { q: h.q, r: h.r, feature });
+    if (feature) cells.set(ckey(h.q, h.r), { q: h.q, r: h.r, feature, level: h.level });
   }
   const remaining = new Set(cells.keys());
   const islands: TokenCell[][] = [];
@@ -92,7 +99,9 @@ function planTokens(cleaned: CleanedMap): TokenPlan[] {
     for (let i = 0; i < island.length; i++) {
       for (const [dq, dr] of AXIAL_NEIGHBORS) {
         const nk = ckey(island[i].q + dq, island[i].r + dr);
-        if (remaining.has(nk)) {
+        // A tile is one rigid flat piece, so an island never spans levels — a feature
+        // running over a depression edge splits into one tile per depth.
+        if (remaining.has(nk) && cells.get(nk)!.level === island[0].level) {
           remaining.delete(nk);
           island.push(cells.get(nk)!);
         }
@@ -125,8 +134,14 @@ function planTokens(cleaned: CleanedMap): TokenPlan[] {
 // Emit the tile STLs into <outDir>/tiles: one file per unique arrangement piece, the copy count
 // in the filename ("<base> 6x Light Woods.stl"); arrangements larger than the bed split like
 // formations ("<base> A 1-2.stl").
-function buildTokens(cleaned: CleanedMap, base: string, outDir: string, log: (line: string) => void = console.log): void {
-  const plans = planTokens(cleaned);
+function buildTokens(
+  cleaned: CleanedMap,
+  base: string,
+  outDir: string,
+  includeSublevels = false,
+  log: (line: string) => void = console.log,
+): void {
+  const plans = planTokens(cleaned, includeSublevels);
   if (plans.length === 0) return;
   const dir = path.join(outDir, 'tiles');
   fs.mkdirSync(dir, { recursive: true });
@@ -134,9 +149,9 @@ function buildTokens(cleaned: CleanedMap, base: string, outDir: string, log: (li
   for (const plan of plans) {
     const prefix = plan.count > 1 ? `${plan.count}x ` : '';
     const segments = segmentFormation(plan.cells.map((c) => ({ q: c.q, r: c.r, level: 0 })));
-    const featureOf = new Map(plan.cells.map((c) => [ckey(c.q, c.r), c.feature]));
+    const cellOf = new Map(plan.cells.map((c) => [ckey(c.q, c.r), c]));
     for (const seg of segments) {
-      const segCells = seg.hexes.map((h) => ({ q: h.q, r: h.r, feature: featureOf.get(ckey(h.q, h.r))! }));
+      const segCells = seg.hexes.map((h) => cellOf.get(ckey(h.q, h.r))!);
       const stem = segments.length === 1 ? `${prefix}${plan.name}` : `${prefix}${plan.name} ${seg.index + 1}-${segments.length}`;
       const tris = configurator.recenterXY(configurator.generateTilePlate(segCells));
       const manifold = configurator.checkManifold(tris);

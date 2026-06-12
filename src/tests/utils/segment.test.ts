@@ -1,11 +1,28 @@
 import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
-import { segmentFormation, findCutFaces, buildDovetailMaps, genderFor, neighborDirToEdgeA, neighborDirToEdgeB } from '../../utils/segment';
+import {
+  segmentFormation,
+  findCutFaces,
+  buildDovetailMaps,
+  genderFor,
+  neighborDirToEdgeA,
+  neighborDirToEdgeB,
+  DOVETAIL_SHOULDER_CLEARANCE_MM,
+} from '../../utils/segment';
 import { hexCenter } from '../../utils/hex';
-import { HEX_SIZE_MM, PRINT_VOLUME_WIDTH_MM, PRINT_VOLUME_LENGTH_MM, DOVETAIL_DEPTH_MM } from '../../utils/constants';
+import {
+  HEX_SIZE_MM,
+  PRINT_VOLUME_WIDTH_MM,
+  PRINT_VOLUME_LENGTH_MM,
+  DOVETAIL_DEPTH_MM,
+  DOVETAIL_HEIGHT_MM,
+  LEVEL_HEIGHT_MM,
+  CHAMFER_HEIGHT_MM,
+  SOCKET_DEPTH_MM,
+} from '../../utils/constants';
 import { CleanedHex } from '../../utils/cleaned';
 
-const hex = (q: number, r: number): CleanedHex => ({ q, r, level: 1 });
+const hex = (q: number, r: number, level = 1, terrain?: string): CleanedHex => ({ q, r, level, terrain });
 
 // Build a strip of hexes along the q axis, starting at q=0.
 function hexStrip(count: number): CleanedHex[] {
@@ -202,6 +219,140 @@ test('buildDovetailMaps assigns opposite genders per face', () => {
   assert.ok(dvA && dvA.length === 1);
   assert.ok(dvB && dvB.length === 1);
   assert.notEqual(dvA[0].gender, dvB[0].gender);
+});
+
+// ---- base-mode dovetail height clamp ------------------------------------------
+
+test('buildDovetailMaps without baseCtx leaves entries unclamped (no heightMm)', () => {
+  const segs = [
+    { index: 0, hexes: [hex(0, 0)] },
+    { index: 1, hexes: [hex(1, 0)] },
+  ];
+  const maps = buildDovetailMaps(segs, findCutFaces(segs));
+  for (const entry of [...maps[0].get('0,0')!, ...maps[1].get('1,0')!]) {
+    assert.equal(entry.heightMm, undefined);
+  }
+});
+
+test('baseCtx clamps the connector to the material on BOTH mating sides', () => {
+  // side A level 2 (plenty), side B level 0 (floor only): min(3 + 0·level − chamfer)
+  const segs = [
+    { index: 0, hexes: [hex(0, 0, 2)] },
+    { index: 1, hexes: [hex(1, 0, 0)] },
+  ];
+  const maps = buildDovetailMaps(segs, findCutFaces(segs), { floorMm: 3, chamferMm: CHAMFER_HEIGHT_MM });
+  // 0.3mm with the default 2.5mm chamfer: 0.5mm of material, minus the shoulder clearance
+  const expected = 3 - CHAMFER_HEIGHT_MM - DOVETAIL_SHOULDER_CLEARANCE_MM;
+  assert.equal(maps[0].get('0,0')![0].heightMm, expected);
+  assert.equal(maps[1].get('1,0')![0].heightMm, expected);
+});
+
+test('baseCtx without chamfer keeps the full floor as connector material', () => {
+  const segs = [
+    { index: 0, hexes: [hex(0, 0, 0)] },
+    { index: 1, hexes: [hex(1, 0, 0)] },
+  ];
+  const maps = buildDovetailMaps(segs, findCutFaces(segs), { floorMm: 4, chamferMm: 0 });
+  assert.equal(maps[0].get('0,0')![0].heightMm, 4 - DOVETAIL_SHOULDER_CLEARANCE_MM);
+});
+
+test('baseCtx with material exactly the configured height still clamps below the shoulder', () => {
+  // A connector flush with the column top would leave a zero-height wall band above
+  // its throat (degenerate triangles) — the clearance must apply even at exactly 9mm.
+  const segs = [
+    { index: 0, hexes: [hex(0, 0, 0)] },
+    { index: 1, hexes: [hex(1, 0, 0)] },
+  ];
+  const maps = buildDovetailMaps(segs, findCutFaces(segs), { floorMm: DOVETAIL_HEIGHT_MM, chamferMm: 0 });
+  assert.equal(maps[0].get('0,0')![0].heightMm, DOVETAIL_HEIGHT_MM - DOVETAIL_SHOULDER_CLEARANCE_MM);
+});
+
+test('baseCtx with tall hexes on both sides leaves the connector at full height (no heightMm)', () => {
+  const segs = [
+    { index: 0, hexes: [hex(0, 0, 1)] },
+    { index: 1, hexes: [hex(1, 0, 1)] },
+  ];
+  assert.ok(3 + LEVEL_HEIGHT_MM - CHAMFER_HEIGHT_MM >= DOVETAIL_HEIGHT_MM);
+  const maps = buildDovetailMaps(segs, findCutFaces(segs), { floorMm: 3, chamferMm: CHAMFER_HEIGHT_MM });
+  assert.equal(maps[0].get('0,0')![0].heightMm, undefined);
+});
+
+test('baseCtx prefers a full-height cut face over a shorter one on the same boundary', () => {
+  // Boundary q=0|q=1 with three cut faces; only (0,1)-(1,1) has full material on both
+  // sides — the chooser must pick it even though it is not the middle face.
+  const segs = [
+    { index: 0, hexes: [hex(0, 0, 0), hex(0, 1, 1)] },
+    { index: 1, hexes: [hex(1, 0, 0), hex(1, 1, 1)] },
+  ];
+  const maps = buildDovetailMaps(segs, findCutFaces(segs), { floorMm: 3, chamferMm: CHAMFER_HEIGHT_MM });
+  assert.deepEqual([...maps[0].keys()], ['0,1']);
+  assert.deepEqual([...maps[1].keys()], ['1,1']);
+  assert.equal(maps[0].get('0,1')![0].heightMm, undefined);
+});
+
+test('baseCtx rejects faces with no vertical material at all (no connector placed)', () => {
+  // floor 2mm − chamfer 2.5mm leaves nothing on level-0 hexes
+  const segs = [
+    { index: 0, hexes: [hex(0, 0, 0)] },
+    { index: 1, hexes: [hex(1, 0, 0)] },
+  ];
+  assert.ok(2 - CHAMFER_HEIGHT_MM <= 0);
+  const maps = buildDovetailMaps(segs, findCutFaces(segs), { floorMm: 2, chamferMm: CHAMFER_HEIGHT_MM });
+  assert.equal(maps[0].size, 0);
+  assert.equal(maps[1].size, 0);
+});
+
+test('baseCtx warns once per clamped boundary', () => {
+  const segs = [
+    { index: 0, hexes: [hex(0, 0, 0)] },
+    { index: 1, hexes: [hex(1, 0, 0)] },
+  ];
+  const warnings: string[] = [];
+  buildDovetailMaps(segs, findCutFaces(segs), { floorMm: 3, chamferMm: CHAMFER_HEIGHT_MM, warn: (line) => warnings.push(line) });
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], new RegExp(`clamped to ${(3 - CHAMFER_HEIGHT_MM - DOVETAIL_SHOULDER_CLEARANCE_MM).toFixed(1)}mm`));
+});
+
+test('baseCtx with sockets: a socketed hex subtracts the deeper of chamfer and socket', () => {
+  // socket (4mm) deeper than chamfer (2.5mm): the socketed side offers floor − socket
+  const segs = [
+    { index: 0, hexes: [hex(0, 0, 0, 'rough')] },
+    { index: 1, hexes: [hex(1, 0, 0)] },
+  ];
+  const maps = buildDovetailMaps(segs, findCutFaces(segs), { floorMm: 12, chamferMm: 2.5, socketDepthMm: 4 });
+  assert.equal(maps[0].get('0,0')![0].heightMm, 12 - 4 - DOVETAIL_SHOULDER_CLEARANCE_MM);
+  assert.equal(maps[1].get('1,0')![0].heightMm, 12 - 4 - DOVETAIL_SHOULDER_CLEARANCE_MM);
+});
+
+test('baseCtx with sockets: a face between non-socketed hexes is unaffected by socketDepthMm', () => {
+  const segs = [
+    { index: 0, hexes: [hex(0, 0, 0)] },
+    { index: 1, hexes: [hex(1, 0, 0)] },
+  ];
+  const maps = buildDovetailMaps(segs, findCutFaces(segs), { floorMm: 5, chamferMm: 0, socketDepthMm: SOCKET_DEPTH_MM });
+  assert.equal(maps[0].get('0,0')![0].heightMm, 5 - DOVETAIL_SHOULDER_CLEARANCE_MM);
+});
+
+test('baseCtx without socketDepthMm (solid variant) ignores socketed terrain', () => {
+  const segs = [
+    { index: 0, hexes: [hex(0, 0, 0, 'rough')] },
+    { index: 1, hexes: [hex(1, 0, 0, 'rough')] },
+  ];
+  const maps = buildDovetailMaps(segs, findCutFaces(segs), { floorMm: 5, chamferMm: 0 });
+  assert.equal(maps[0].get('0,0')![0].heightMm, 5 - DOVETAIL_SHOULDER_CLEARANCE_MM);
+});
+
+test('baseCtx chamfer-off: a socketed thin column clamps the groove below the socket floor', () => {
+  // default 3mm floor, 2.2mm socket: the groove must stop at or below z = floor − socketDepth
+  const segs = [
+    { index: 0, hexes: [hex(0, 0, 0, 'rough')] },
+    { index: 1, hexes: [hex(1, 0, 0, 'woods')] },
+  ];
+  assert.ok(3 < DOVETAIL_HEIGHT_MM + SOCKET_DEPTH_MM); // thin enough that an unclamped groove would breach
+  const maps = buildDovetailMaps(segs, findCutFaces(segs), { floorMm: 3, chamferMm: 0, socketDepthMm: SOCKET_DEPTH_MM });
+  const grooveTop = maps[0].get('0,0')![0].heightMm!;
+  assert.ok(grooveTop > 0);
+  assert.ok(grooveTop <= 3 - SOCKET_DEPTH_MM + 1e-9, `groove top ${grooveTop} reaches above the socket floor at ${3 - SOCKET_DEPTH_MM}`);
 });
 
 // ---- edge direction mapping -------------------------------------------------

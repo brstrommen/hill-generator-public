@@ -2,17 +2,17 @@ import { Cell, TerrainOptions, Tri } from '../interfaces/types';
 import { hexCenter, addHexPrism } from './hex';
 
 function buildTerrain(cells: Cell[], opts: TerrainOptions = {}): Tri[] {
-  const { size = 10, orientation = 'flat', scale = 1, chamfer, socket } = opts;
+  const { size = 10, orientation = 'flat', scale = 1, chamfer, socket, floorMm = 0 } = opts;
   const tris: Tri[] = [];
   for (const c of cells) {
     const [cx, cy] = hexCenter(c.q, c.r, size, orientation);
     const cellSocket = socket && c.socket ? socket : undefined;
-    addHexPrism(tris, cx, cy, size, 0, c.height * scale, orientation, chamfer, cellSocket, c.dovetails);
+    addHexPrism(tris, cx, cy, size, 0, floorMm + c.height * scale, orientation, chamfer, cellSocket, c.dovetails);
   }
   return tris;
 }
 
-function prepareColumns(cells: Cell[], opts: { normalize?: boolean } = {}): Cell[] {
+function prepareColumns(cells: Cell[], opts: { normalize?: boolean; includeZero?: boolean } = {}): Cell[] {
   let leveled = cells;
   if (opts.normalize && cells.length > 0) {
     const min = Math.min(...cells.map((c) => c.height));
@@ -20,7 +20,8 @@ function prepareColumns(cells: Cell[], opts: { normalize?: boolean } = {}): Cell
       leveled = cells.map((c) => ({ ...c, height: c.height - min }));
     }
   }
-  return leveled.filter((c) => c.height > 0);
+  // includeZero keeps height-0 columns (base mode renders them as bare floor).
+  return leveled.filter((c) => (opts.includeZero ? c.height >= 0 : c.height > 0));
 }
 
 function recenterXY(tris: Tri[]): Tri[] {

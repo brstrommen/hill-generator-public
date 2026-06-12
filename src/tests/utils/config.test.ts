@@ -55,3 +55,14 @@ test('resolveConfig accepts a custom keyword list', () => {
   const config = resolveConfig({ socketTerrainKeywords: ['swamp'] }, 'config.jsonc');
   assert.deepEqual(config.socketTerrainKeywords, ['swamp']);
 });
+
+test('baseFloorHeightMm defaults to 0 (no floor) and accepts an override', () => {
+  assert.equal(DEFAULT_CONFIG.baseFloorHeightMm, 0);
+  assert.equal(resolveConfig({}, 'config.jsonc').baseFloorHeightMm, 0);
+  assert.equal(resolveConfig({ baseFloorHeightMm: 5 }, 'config.jsonc').baseFloorHeightMm, 5);
+});
+
+test('baseFloorHeightMm rejects negative or non-numeric values', () => {
+  assert.throws(() => resolveConfig({ baseFloorHeightMm: -1 }, 'config.jsonc'), /"baseFloorHeightMm"/);
+  assert.throws(() => resolveConfig({ baseFloorHeightMm: 'thick' }, 'config.jsonc'), /"baseFloorHeightMm"/);
+});

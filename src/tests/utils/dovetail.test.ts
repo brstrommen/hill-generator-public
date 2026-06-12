@@ -49,6 +49,21 @@ test('connector height clamps to DOVETAIL_HEIGHT_MM', () => {
   assert.ok(DOVETAIL_HEIGHT_MM > 0);
 });
 
+test('connectorEdge respects an explicit heightMm (clamped connector)', () => {
+  for (const g of ['male', 'female'] as const) {
+    const { walls } = connectorEdge(PA, PB, g, 0, 30, 4);
+    // distinct Z planes: floor (0), connector top (heightMm), wall shoulder (30)
+    const distinct = [...new Set(walls.flatMap(([, ...vs]) => vs).map((v) => v[2]))].sort((a, b) => a - b);
+    assert.deepEqual(distinct, [0, 4, 30], `unexpected Z planes for ${g}: ${distinct}`);
+  }
+});
+
+test('connectorEdge default heightMm is the configured dovetail height', () => {
+  const { walls } = connectorEdge(PA, PB, 'male', 0, 30);
+  const distinct = [...new Set(walls.flatMap(([, ...vs]) => vs).map((v) => v[2]))].sort((a, b) => a - b);
+  assert.deepEqual(distinct, [0, DOVETAIL_HEIGHT_MM, 30]);
+});
+
 test('male rail bulges OUTWARD; female groove notches INWARD (base outline)', () => {
   // For PA=[-10,0]→PB=[10,0]: out2 = perp([1,0]) = [0,-1] → outward is -Y.
   const male = connectorEdge(PA, PB, 'male', 0, 30).bottomOutline;

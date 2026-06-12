@@ -21,6 +21,11 @@
   // words shrink to fit the socket floor regardless; 0 disables the text.
   "tileTextCapMm": 4.5,
 
+  // Floor thickness (mm) padded under every hex in --base mode. 0 (the default)
+  // means no floor: the lowest level gets no material, like the normalized STL.
+  // --floor on the command line overrides this.
+  "baseFloorHeightMm": 0,
+
   // ---------- Chamfer ----------
 
   // Bevel each hex's top edge, leaving visible grooves between same-level hexes:

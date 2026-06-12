@@ -1,4 +1,4 @@
-// Mesh QA for generated STLs (the `hills:verify` CLI and tests). Generated pieces are unions of
+// Mesh QA for generated STLs (consumed by the tests and local QA tooling). Generated pieces are unions of
 // individually-watertight hex prisms, so every directed edge should pair with its reverse —
 // the generator now guarantees ZERO boundary edges (lattice-conforming walls, caps, connector
 // flanks, and socket annuli). Unpaired (boundary) edges are classified as zero-gap colinear

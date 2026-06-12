@@ -7,6 +7,7 @@ type Orientation = 'flat' | 'pointy';
 interface EdgeDovetail {
   edge: number;              // 0–5, matching addHexPrism's edge loop index
   gender: 'male' | 'female';
+  heightMm?: number;         // vertical extent when clamped below the configured height
 }
 
 interface Cell {
@@ -24,6 +25,7 @@ interface TerrainOptions {
   scale?: number;
   chamfer?: Chamfer;
   socket?: Socket;
+  floorMm?: number; // solid floor thickness added beneath every column (base mode)
 }
 
 // A female plug socket carved into the top of a hex: a tapered hex hole `depth` mm

@@ -14,6 +14,7 @@ interface GeneratorConfig {
   exploded: boolean; // also emit <board>.exploded.stl — all pieces spread apart, dovetails visible
   explodeFactor: number; // explode strength (radial distance multiplier)
   tileTextCapMm: number; // letter height of the stencil text on terrain tiles (0 = no text)
+  baseFloorHeightMm: number; // floor thickness under every hex in --base mode (0 = no floor; --floor overrides)
   // Physical dimensions (mm) — defaults are canonical / mate with printed reference parts
   hexFlatToFlatMm: number; // hex width across the flats
   hexTopFlatToFlatMm: number; // hex width across the flats at the top of the chamfer
@@ -37,6 +38,7 @@ const DEFAULT_CONFIG: GeneratorConfig = {
   exploded: true,
   explodeFactor: 1.35,
   tileTextCapMm: 4.5,
+  baseFloorHeightMm: 0,
   hexFlatToFlatMm: 33,
   hexTopFlatToFlatMm: 31,
   chamferHeightMm: 2.5,
@@ -57,6 +59,7 @@ const NUMBER_KEYS = [
   'dovetailClearanceMm',
   'explodeFactor',
   'tileTextCapMm',
+  'baseFloorHeightMm',
   'hexFlatToFlatMm',
   'hexTopFlatToFlatMm',
   'chamferHeightMm',

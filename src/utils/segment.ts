@@ -7,7 +7,15 @@
 // connectors are placed.
 import { CleanedHex } from './cleaned';
 import { hexCenter } from './hex';
-import { PRINT_VOLUME_WIDTH_MM, PRINT_VOLUME_LENGTH_MM, HEX_SIZE_MM, DOVETAIL_DEPTH_MM } from './constants';
+import {
+  PRINT_VOLUME_WIDTH_MM,
+  PRINT_VOLUME_LENGTH_MM,
+  HEX_SIZE_MM,
+  DOVETAIL_DEPTH_MM,
+  DOVETAIL_HEIGHT_MM,
+  LEVEL_HEIGHT_MM,
+  terrainTakesSocket,
+} from './constants';
 
 // Flat-top orientation used throughout the project.
 const ORIENTATION = 'flat' as const;
@@ -59,6 +67,7 @@ function genderFor(thisSeg: number, otherSeg: number): DovetailGender {
 interface EdgeDovetail {
   edge: number;
   gender: DovetailGender;
+  heightMm?: number; // vertical extent when clamped below the configured height
 }
 
 // Map from "q,r" → EdgeDovetail[] for a given segment's hexes.
@@ -475,13 +484,62 @@ function findCutFaces(segments: Segment[]): CutFace[] {
   return faces;
 }
 
+// Wall kept between a clamped connector's top and the recess shoulder above it, so the
+// wall band over the throat never degenerates to zero height.
+const DOVETAIL_SHOULDER_CLEARANCE_MM = 0.2;
+
+// Vertical material available to a connector, per cut-face side, in base mode: the
+// column's solid height minus its deepest top recess — the chamfer band, or the plug
+// socket on socketed feature hexes, whichever reaches lower (a connector into either
+// would breach the recess). Both mating sides must host the full connector, so the
+// caller takes the min of the two.
+interface DovetailBaseContext {
+  floorMm: number;
+  chamferMm: number; // chamfer band height cut from every column top (0 = chamfer off)
+  socketDepthMm?: number; // socket recess depth on feature hexes; set only when the variant has sockets
+  warn?: (line: string) => void;
+}
+
 // Build a DovetailMap for each segment: maps "q,r" → EdgeDovetail[].
 // Only ONE connector pair is placed per (segA, segB) boundary — the middle cut face
 // of the shared boundary. Using one connector per formation connection matches the
 // reference tile design; putting one on every hex face is unnecessary and clutters
 // the model.
-function buildDovetailMaps(segments: Segment[], cutFaces: CutFace[]): DovetailMap[] {
+// With `baseCtx` (base mode) the connector's vertical extent is clamped to the material
+// available on BOTH mating sides: faces at full configured height are preferred, then the
+// tallest clamped face; faces with no material at all are rejected like conflicts.
+function buildDovetailMaps(segments: Segment[], cutFaces: CutFace[], baseCtx?: DovetailBaseContext): DovetailMap[] {
   const maps: DovetailMap[] = segments.map(() => new Map());
+
+  // In base mode every hex's available material is known per segment: solid column height
+  // minus its deepest top recess (chamfer band, or the socket on socketed feature hexes).
+  // The connector height on a face is min(material on side A, material on side B,
+  // configured height). Without ctx, faces are always full height and the geometry stays
+  // byte-identical to hill mode.
+  const availableOf = new Map<string, number>();
+  if (baseCtx) {
+    for (const seg of segments) {
+      for (const h of seg.hexes) {
+        const socketed = baseCtx.socketDepthMm !== undefined && terrainTakesSocket(h.terrain);
+        const topRecessMm = socketed ? Math.max(baseCtx.chamferMm, baseCtx.socketDepthMm!) : baseCtx.chamferMm;
+        availableOf.set(hexKey(h.q, h.r), baseCtx.floorMm + h.level * LEVEL_HEIGHT_MM - topRecessMm);
+      }
+    }
+  }
+  const faceHeight = (f: CutFace): number => {
+    if (!baseCtx) return DOVETAIL_HEIGHT_MM;
+    const fallbackMm = baseCtx.floorMm - baseCtx.chamferMm;
+    const sideA = availableOf.get(hexKey(f.hexAQ, f.hexAR)) ?? fallbackMm;
+    const sideB = availableOf.get(hexKey(f.hexBQ, f.hexBR)) ?? fallbackMm;
+    // Stop short of the shallower side's recess: a connector that tops out EXACTLY at the
+    // shoulder leaves the wall band above its throat with zero height — degenerate
+    // (zero-area) triangles — so the clamp always keeps a little wall below the recess.
+    return Math.min(
+      sideA - DOVETAIL_SHOULDER_CLEARANCE_MM,
+      sideB - DOVETAIL_SHOULDER_CLEARANCE_MM,
+      DOVETAIL_HEIGHT_MM,
+    );
+  };
 
   // Group cut faces by (segA, segB) pair.
   const byPair = new Map<string, CutFace[]>();
@@ -492,11 +550,11 @@ function buildDovetailMaps(segments: Segment[], cutFaces: CutFace[]): DovetailMa
     else byPair.set(key, [face]);
   }
 
-  const addEntry = (mapIdx: number, q: number, r: number, edge: number, gender: DovetailGender): void => {
+  const addEntry = (mapIdx: number, q: number, r: number, edge: number, gender: DovetailGender, heightMm?: number): void => {
     const m = maps[mapIdx];
     const k = hexKey(q, r);
     const existing = m.get(k);
-    const entry: EdgeDovetail = { edge, gender };
+    const entry: EdgeDovetail = heightMm !== undefined ? { edge, gender, heightMm } : { edge, gender };
     if (existing) existing.push(entry);
     else m.set(k, [entry]);
   };
@@ -553,19 +611,34 @@ function buildDovetailMaps(segments: Segment[], cutFaces: CutFace[]): DovetailMa
     const mid = Math.floor(faces.length / 2);
     const order = faces.map((_, i) => i).sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid));
     let chosen: CutFace | null = null;
+    let clamped: CutFace | null = null; // tallest rail-fitting face below the configured height
+    let clampedHeight = 0;
     let fallback: CutFace | null = null;
     for (const i of order) {
       const f = faces[i];
       if (conflicts(f.segA, f.hexAQ, f.hexAR, f.edgeOnA) || conflicts(f.segB, f.hexBQ, f.hexBR, f.edgeOnB)) continue;
-      if (railFits(f)) { chosen = f; break; }
-      fallback = fallback ?? f; // non-conflicting but rail-oversize — last resort
+      const height = faceHeight(f);
+      if (baseCtx && height <= 0) continue; // no vertical material on this face — reject like a conflict
+      if (!railFits(f)) {
+        fallback = fallback ?? f; // non-conflicting but rail-oversize — last resort
+        continue;
+      }
+      if (height >= DOVETAIL_HEIGHT_MM - 1e-9) { chosen = f; break; }
+      if (height > clampedHeight) { clamped = f; clampedHeight = height; }
     }
-    chosen = chosen ?? fallback;
+    chosen = chosen ?? clamped ?? fallback;
     if (!chosen) continue; // no non-conflicting cut face on this boundary — skip its connector
+    const chosenHeight = faceHeight(chosen);
+    const heightMm = baseCtx && chosenHeight < DOVETAIL_HEIGHT_MM - 1e-9 ? chosenHeight : undefined;
+    if (heightMm !== undefined) {
+      baseCtx?.warn?.(
+        `dovetail between segments ${chosen.segA + 1} and ${chosen.segB + 1} clamped to ${heightMm.toFixed(1)}mm (configured ${DOVETAIL_HEIGHT_MM}mm — thin material at the cut)`,
+      );
+    }
     mark(chosen.segA, chosen.hexAQ, chosen.hexAR, chosen.edgeOnA);
     mark(chosen.segB, chosen.hexBQ, chosen.hexBR, chosen.edgeOnB);
-    addEntry(chosen.segA, chosen.hexAQ, chosen.hexAR, chosen.edgeOnA, genderFor(chosen.segA, chosen.segB));
-    addEntry(chosen.segB, chosen.hexBQ, chosen.hexBR, chosen.edgeOnB, genderFor(chosen.segB, chosen.segA));
+    addEntry(chosen.segA, chosen.hexAQ, chosen.hexAR, chosen.edgeOnA, genderFor(chosen.segA, chosen.segB), heightMm);
+    addEntry(chosen.segB, chosen.hexBQ, chosen.hexBR, chosen.edgeOnB, genderFor(chosen.segB, chosen.segA), heightMm);
   }
 
   return maps;
@@ -577,6 +650,8 @@ export {
   DovetailGender,
   EdgeDovetail,
   DovetailMap,
+  DovetailBaseContext,
+  DOVETAIL_SHOULDER_CLEARANCE_MM,
   segmentFormation,
   findCutFaces,
   buildDovetailMaps,

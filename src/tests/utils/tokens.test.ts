@@ -22,20 +22,23 @@ test('tokenKeyword: features map to stencil keywords; buildings/roads/water neve
 
 test('canonical: rotated and translated copies of an arrangement share one signature', () => {
   const a = [
-    { q: 0, r: 0, feature: 'LIGHT' },
-    { q: 1, r: 0, feature: 'LIGHT' },
-    { q: 0, r: 1, feature: 'ROUGH' },
+    { q: 0, r: 0, feature: 'LIGHT', level: 0 },
+    { q: 1, r: 0, feature: 'LIGHT', level: 0 },
+    { q: 0, r: 1, feature: 'ROUGH', level: 0 },
   ];
   // translate by (5, -3)
   const b = a.map((c) => ({ ...c, q: c.q + 5, r: c.r - 3 }));
   // rotate 120° (apply 60° rotation twice: (q,r) → (-r, q+r)), then translate
-  const rot = (c: { q: number; r: number; feature: string }): { q: number; r: number; feature: string } => ({ q: -c.r, r: c.q + c.r, feature: c.feature });
+  const rot = (c: typeof a[number]): typeof a[number] => ({ ...c, q: -c.r, r: c.q + c.r });
   const c2 = a.map((c) => rot(rot(c))).map((c) => ({ ...c, q: c.q + 2, r: c.r + 7 }));
   assert.equal(canonical(a), canonical(b));
   assert.equal(canonical(a), canonical(c2));
   // a different feature layout must NOT collide
   const d = a.map((c, i) => ({ ...c, feature: i === 2 ? 'LIGHT' : c.feature }));
   assert.notEqual(canonical(a), canonical(d));
+  // the same printable tile at a different depth MUST collide (level is placement, not shape)
+  const e = a.map((c) => ({ ...c, level: -1 }));
+  assert.equal(canonical(a), canonical(e));
 });
 
 test('planTokens: only level-0 feature hexes; duplicates collapse with counts; islands get letters', () => {
@@ -69,4 +72,30 @@ test('planTokens: only level-0 feature hexes; duplicates collapse with counts; i
   assert.equal(byName.get('Light Woods')?.count, 6);
   assert.equal(byName.get('Rough')?.count, 1);
   assert.equal(plans.length, 3);
+});
+
+test('planTokens with includeSublevels: below-ground features tile, raised ones still do not', () => {
+  const hexes: CleanedHex[] = [
+    { q: 0, r: 0, level: 0, terrain: 'light' },
+    { q: 4, r: 0, level: -1, terrain: 'rough' }, // depression feature — tiles only in base mode
+    { q: 8, r: 0, level: 1, terrain: 'rough' }, // raised feature — never tiles
+  ];
+  const hillPlans = planTokens(mapOf(hexes));
+  assert.deepEqual(hillPlans.map((p) => p.name), ['Light Woods']);
+  const basePlans = planTokens(mapOf(hexes), true);
+  assert.deepEqual(basePlans.map((p) => p.name).sort(), ['Light Woods', 'Rough']);
+});
+
+test('planTokens with includeSublevels: islands never span levels (one rigid tile per depth)', () => {
+  // two adjacent rough hexes at different depths: NOT one 2-hex tile but two singles,
+  // which dedup into one single-hex plan needed twice
+  const hexes: CleanedHex[] = [
+    { q: 0, r: 0, level: 0, terrain: 'rough' },
+    { q: 1, r: 0, level: -1, terrain: 'rough' },
+  ];
+  const plans = planTokens(mapOf(hexes), true);
+  assert.equal(plans.length, 1);
+  assert.equal(plans[0].name, 'Rough');
+  assert.equal(plans[0].count, 2);
+  assert.equal(plans[0].cells.length, 1);
 });

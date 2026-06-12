@@ -109,7 +109,7 @@ function earClip(poly: Vec2[]): Array<[Vec2, Vec2, Vec2]> {
     const t = (apx * abx + apy * aby) / len2;
     return t > 1e-9 && t < 1 - 1e-9;
   };
-  for (const p of droppedPts) {
+  const splitAt = (p: Vec2): void => {
     for (let ti = 0; ti < out.length; ti++) {
       const [a, b, c] = out[ti];
       const split: Array<[Vec2, Vec2, Vec2]> | null =
@@ -121,7 +121,14 @@ function earClip(poly: Vec2[]): Array<[Vec2, Vec2, Vec2]> {
         ti++; // skip past both halves — p is an endpoint of each
       }
     }
-  }
+  };
+  for (const p of droppedPts) splitAt(p);
+  // The drop can also pick a vertex whose still-used NEIGHBOUR ends up interior to the
+  // resulting chord (three boundary points collinear: dropping the middle one leaves a
+  // chord through whichever of the others a later ear keeps). That neighbour is never in
+  // droppedPts, so sweep every outline vertex too — on a correct triangulation no vertex
+  // lies strictly inside an edge and this pass is a no-op.
+  for (const p of pts) splitAt(p);
   return out;
 }
 
@@ -177,7 +184,7 @@ function buildConnectorGeoms(
       const j = (d.edge + 1) % 6;
       const pA: Vec2 = [bot[d.edge][0], bot[d.edge][1]];
       const pB: Vec2 = [bot[j][0], bot[j][1]];
-      geoms.set(d.edge, connectorEdge(pA, pB, d.gender, zBottom, shoulderZ));
+      geoms.set(d.edge, connectorEdge(pA, pB, d.gender, zBottom, shoulderZ, d.heightMm));
     }
   }
   return geoms;

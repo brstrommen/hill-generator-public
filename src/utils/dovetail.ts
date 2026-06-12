@@ -30,12 +30,15 @@ interface ConnectorGeom {
 }
 
 // Build the connector for one hex edge. pA, pB are the edge's bottom corners (XY).
+// `heightMm` caps the connector's vertical extent (clamped further to zShoulder);
+// callers pass a reduced value when the mating side has less material than the default.
 function connectorEdge(
   pA: Vec2,
   pB: Vec2,
   gender: DovetailGender,
   zBottom: number,
   zShoulder: number,
+  heightMm: number = DOVETAIL_HEIGHT_MM,
 ): ConnectorGeom {
   const edgeDir = norm2([pB[0] - pA[0], pB[1] - pA[1]]);
   const out2 = perp(edgeDir);
@@ -47,7 +50,7 @@ function connectorEdge(
   const wTip    = DOVETAIL_TIP_MM    + 2 * clr;
   const depth   = DOVETAIL_DEPTH_MM;
   const sign    = gender === 'male' ? 1 : -1;          // rail out (+) / groove in (−)
-  const H = Math.min(zShoulder, zBottom + DOVETAIL_HEIGHT_MM);
+  const H = Math.min(zShoulder, zBottom + heightMm);
 
   // Local-frame points: `a` along edge from midpoint, `o` out from wall (+ outward), `z`.
   const P = (a: number, o: number, z: number): Vec3 => [
